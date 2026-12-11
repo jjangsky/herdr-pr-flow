@@ -168,6 +168,7 @@ Everything else goes in the block's `props` in your layout file (`~/.config/herd
 | `ci_wait` | `"2m"` | How long a new commit waits for checks before showing `No CI` |
 | `ai_checks` | `[]` | CI jobs that are really AI review |
 | `mine` | `false` | Also list every open PR you authored, with or without an agent on it |
+| `follow` | `false` | Show the PR of the branch you work in (the focused pane, or the terminal of its tab when a mod pane has the keyboard), and the list where there is none. It changes as you move between spaces and leaves the keyboard where it is. `List` still shows every PR. Without it, a key bound to `pr-flow.here` does the same once |
 | `merge` | none | `"squash"`, `"merge"` or `"rebase"`: show a merge button on PRs ready to merge, using that method. Unset, nothing is ever written |
 | `lang` | system | `"en"` or `"ko"`, used until you choose in settings |
 

@@ -27,6 +27,7 @@ export function createTracker({ gh, remoteOf, worktreesOf = async () => [], stor
   const remotes = new Map(); // on:cwd -> { at, repo }
   const worktrees = new Map(); // on:cwd -> { at, branches }
   const scanned = new Map(); // on:repo -> at, for worktree PRs
+  const looked = new Map(); // repo:branch -> { at, url }, for prFor
   let agents = [];
   let lastError = '';
   let mineAt = -Infinity;
@@ -70,6 +71,30 @@ export function createTracker({ gh, remoteOf, worktreesOf = async () => [], stor
     const entry = track(url, branch);
     store.save(tracked);
     await refresh(entry.url);
+  }
+
+  // The PR of the branch checked out in a folder: a tracked one, else an open one on GitHub, which
+  // is tracked from then on. Null when the folder has no repo, no branch or no PR.
+  async function prFor({ cwd, on = null, branch }) {
+    if (!cwd || !branch) return null;
+    const repo = await repoOf({ cwd, on });
+    if (!repo) return null;
+    const known = Object.values(tracked).filter((t) => t.repo === repo && t.branch === branch);
+    const open = known.find((t) => live.get(t.url)?.pr?.state === 'OPEN') ?? known.find((t) => !live.get(t.url)?.pr);
+    if (open) return open.url;
+    // Switching between spaces with no PR asks GitHub at most once per DISCOVER_WORKING_MS each.
+    const key = `${repo}:${branch}`;
+    let asked = looked.get(key);
+    if (!asked || now() - asked.at >= DISCOVER_WORKING_MS) {
+      try { asked = { at: now(), url: await gh.discover(repo, branch) }; } catch (error) { lastError = error.message; asked = { url: null }; }
+      if (asked.at) looked.set(key, asked); // a failed ask is tried again next time
+    }
+    const url = asked.url;
+    const entry = url ? track(url, branch) : known[0] ?? null;
+    if (!entry) return null;
+    store.save(tracked);
+    if (!live.get(entry.url)?.pr) await refresh(entry.url);
+    return entry.url;
   }
 
   // An agent started in the repo's folder that then works in a worktree stays on the folder's branch.
@@ -248,6 +273,7 @@ export function createTracker({ gh, remoteOf, worktreesOf = async () => [], stor
     loadJobs,
     refreshAll: () => inBatches(Object.values(tracked), (e) => refresh(e.url)),
     track,
+    prFor,
     cards,
     lastError: () => lastError,
   };

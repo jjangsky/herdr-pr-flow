@@ -67,6 +67,21 @@ function openExternal(url) {
 const LOCALE = 'l="${LC_ALL:-${LC_MESSAGES:-$LANG}}"; case "$l" in ""|C|C.*|POSIX) l=$(defaults read -g AppleLocale 2>/dev/null);; esac; printf %s "$l"';
 const systemLang = () => exec("sh", ["-c", LOCALE]).then((r) => (/^ko/i.test(r.stdout) ? "ko" : "en")).catch(() => "en");
 
+// The folder you work in: the focused pane's, else (an inbox or other mod pane has the keyboard)
+// a terminal in the same tab, else the space's agent. Null when none is in a folder.
+function workPane() {
+  const all = panes(), f = focused();
+  if (!f) return null;
+  const inFolder = (p) => Boolean(p?.cwd);
+  const agentPanes = new Set(agents().filter((a) => a.space === f.space).map((a) => a.pane));
+  const tab = all.filter((p) => p.tab === f.tab && inFolder(p));
+  const pane = [all.find((p) => p.pane === f.pane)].find(inFolder)
+    ?? tab.find((p) => agentPanes.has(p.pane)) ?? tab[0]
+    ?? all.find((p) => agentPanes.has(p.pane) && inFolder(p));
+  if (!pane) return null;
+  return { cwd: pane.cwd, branch: pane.branch ?? null, on: spaces().find((s) => s.id === f.space)?.machine ?? null };
+}
+
 function agentList() {
   const allPanes = panes(), allSpaces = spaces();
   return agents().map((a) => {
@@ -146,6 +161,10 @@ export default class PrFlow extends View {
     this.tick(cx);
     cx.timer.every(TICK_MS, (cx) => this.tick(cx));
     cx.timer.every(60_000, (cx) => cx.notify()); // "5분 전" moves on
+    // `follow`: the panel shows the PR of the pane you work in, and the list where there is none.
+    this.follow = p.follow === true;
+    this.followed = null;
+    if (this.follow) cx.timer.every(1000, (cx) => this.followPane(cx));
     cx.spawn(async (cx) => {
       this.ghReady = await this.gh.authOk().catch(() => false);
       cx.notify();
@@ -165,6 +184,7 @@ export default class PrFlow extends View {
     else if (name === "next") this.select(Math.min(this.selected + 1, cards.length - 1));
     else if (name === "prev") this.select(this.selected - 1);
     else if (name === "open" && card) this.openPr(card.url, cx);
+    else if (name === "here") this.here(cx);
     else if (name === "back") this.back(cx);
     else if (name === "agent") this.goToAgent(card);
     else if (name === "github" && card) openExternal(card.url);
@@ -273,17 +293,38 @@ export default class PrFlow extends View {
     return this.url ? this.tracker.cards().find((c) => c.url === this.url) ?? null : null;
   }
 
-  openPr(url, cx) {
+  openPr(url, cx, focus = true) {
     this.url = url;
-    this.handle.focus();
+    if (focus) this.handle.focus();
     this.syncLog(cx);
     cx.notify();
   }
 
-  back(cx) {
+  // Opens the PR of the branch in the pane you work in; the list when it has none. Following
+  // leaves the keyboard where it is. Only the latest ask lands, so a slow one can't undo a switch.
+  here(cx, focus = true) {
+    const pane = workPane(), ask = (this.asks = (this.asks ?? 0) + 1);
+    cx.spawn(async (cx) => {
+      const url = pane ? await this.tracker.prFor(pane).catch(() => null) : null;
+      if (ask !== this.asks) return;
+      this.issueUrl = null;
+      if (url) this.openPr(url, cx, focus); else this.back(cx, focus);
+    });
+  }
+
+  followPane(cx) {
+    const pane = workPane();
+    if (!pane) return; // the panel itself has the keyboard: keep what it shows
+    const key = `${pane.on ?? ""}:${pane.cwd}:${pane.branch}`;
+    if (key === this.followed) return;
+    this.followed = key;
+    this.here(cx, false);
+  }
+
+  back(cx, focus = true) {
     this.url = null;
     this.issueUrl = null;
-    this.handle.focus();
+    if (focus) this.handle.focus();
     cx.notify();
   }
 
