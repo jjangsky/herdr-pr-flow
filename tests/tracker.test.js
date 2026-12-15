@@ -147,6 +147,20 @@ test('an agent on a branch of an archived repo does not bring its PR back after 
   assert.ok(calls.discover > seen.discover);
 });
 
+test('a repo seen archived is checked again after an hour, and its PR comes back once unarchived', async () => {
+  const archived = [URL];
+  const { tracker, advance } = setup({ archived });
+  await tracker.tick([agent()]);
+  assert.equal(tracker.cards().length, 0);
+  archived.length = 0;
+  advance(30 * 60_000);
+  await tracker.tick([agent()]);
+  assert.equal(tracker.cards().length, 0);
+  advance(31 * 60_000);
+  await tracker.tick([agent()]);
+  assert.equal(tracker.cards().length, 1);
+});
+
 test('a saved PR whose repo was archived since leaves the list at its next refresh', async () => {
   const old = 'https://github.com/o/gone/pull/3';
   const entry = (url, repo, number) => ({ url, repo, number, branch: 'x', headSha: '', headSeenAt: 0 });

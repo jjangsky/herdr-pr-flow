@@ -13,6 +13,7 @@ const MERGED_KEEP_MS = 24 * 3_600_000;
 const CONCURRENCY = 4;
 const FLOW_POLL_MS = 15_000;
 const MINE_MS = 5 * 60_000;
+const ARCHIVED_RECHECK_MS = 60 * 60_000;
 
 function clean(pr) {
   return { ...pr, title: sanitize(pr.title), body: sanitize(pr.body) };
@@ -30,8 +31,10 @@ export function createTracker({ gh, remoteOf, worktreesOf = async () => [], stor
   let agents = [];
   let lastError = '';
   let mineAt = -Infinity;
-  // Repos seen archived. Their PRs stay open, so discovery would find them again after each refresh drops them.
-  const archived = new Set();
+  // Repos seen archived, and when. Their PRs stay open, so discovery would find them again after each
+  // refresh drops them. After an hour a repo is checked again, in case it was unarchived.
+  const archived = new Map();
+  const isArchived = (repo) => now() - (archived.get(repo) ?? -Infinity) < ARCHIVED_RECHECK_MS;
 
   async function repoOf(agent) {
     const key = `${agent.on ?? ''}:${agent.cwd}`;
@@ -53,7 +56,7 @@ export function createTracker({ gh, remoteOf, worktreesOf = async () => [], stor
 
   function track(url, branch) {
     const parsed = parsePrUrl(url);
-    if (!parsed || archived.has(parsed.repo)) return null;
+    if (!parsed || isArchived(parsed.repo)) return null;
     const entry = (tracked[parsed.url] ??= { url: parsed.url, repo: parsed.repo, number: parsed.number, branch: '', headSha: '', headSeenAt: now() });
     if (branch) entry.branch = branch;
     return entry;
@@ -112,7 +115,7 @@ export function createTracker({ gh, remoteOf, worktreesOf = async () => [], stor
     try {
       const [pr, extra] = await Promise.all([gh.fetchPr(url), gh.fetchThreads(url)]);
       // A PR in an archived repo stays open but can't change, so it leaves the list.
-      if (extra.archived) { archived.add(entry.repo); forget(url); store.save(tracked); return; }
+      if (extra.archived) { archived.set(entry.repo, now()); forget(url); store.save(tracked); return; }
       if (pr.headRefOid !== entry.headSha) {
         entry.headSha = pr.headRefOid;
         // A PR first seen long after its last commit should not wait for CI to appear.
