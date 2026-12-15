@@ -30,6 +30,8 @@ export function createTracker({ gh, remoteOf, worktreesOf = async () => [], stor
   let agents = [];
   let lastError = '';
   let mineAt = -Infinity;
+  // Repos seen archived. Their PRs stay open, so discovery would find them again after each refresh drops them.
+  const archived = new Set();
 
   async function repoOf(agent) {
     const key = `${agent.on ?? ''}:${agent.cwd}`;
@@ -51,7 +53,7 @@ export function createTracker({ gh, remoteOf, worktreesOf = async () => [], stor
 
   function track(url, branch) {
     const parsed = parsePrUrl(url);
-    if (!parsed) return null;
+    if (!parsed || archived.has(parsed.repo)) return null;
     const entry = (tracked[parsed.url] ??= { url: parsed.url, repo: parsed.repo, number: parsed.number, branch: '', headSha: '', headSeenAt: now() });
     if (branch) entry.branch = branch;
     return entry;
@@ -68,6 +70,7 @@ export function createTracker({ gh, remoteOf, worktreesOf = async () => [], stor
     const url = await gh.discover(repo, branch).catch((error) => { lastError = error.message; return null; });
     if (!url) return;
     const entry = track(url, branch);
+    if (!entry) return;
     store.save(tracked);
     await refresh(entry.url);
   }
@@ -109,7 +112,7 @@ export function createTracker({ gh, remoteOf, worktreesOf = async () => [], stor
     try {
       const [pr, extra] = await Promise.all([gh.fetchPr(url), gh.fetchThreads(url)]);
       // A PR in an archived repo stays open but can't change, so it leaves the list.
-      if (extra.archived) { forget(url); store.save(tracked); return; }
+      if (extra.archived) { archived.add(entry.repo); forget(url); store.save(tracked); return; }
       if (pr.headRefOid !== entry.headSha) {
         entry.headSha = pr.headRefOid;
         // A PR first seen long after its last commit should not wait for CI to appear.

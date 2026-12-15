@@ -135,6 +135,18 @@ test('with `mine`, a PR in an archived repo leaves the list and an open repo\'s 
   assert.equal(saved.d[old], undefined);
 });
 
+test('an agent on a branch of an archived repo does not bring its PR back after it leaves', async () => {
+  const { tracker, calls, advance } = setup({ archived: [URL] });
+  await tracker.tick([agent()]);
+  assert.equal(tracker.cards().length, 0);
+  const seen = { discover: calls.discover, fetch: calls.fetch };
+  advance(10 * 60_000);
+  await tracker.tick([agent()]);
+  assert.equal(tracker.cards().length, 0);
+  assert.equal(calls.fetch, seen.fetch);
+  assert.ok(calls.discover > seen.discover);
+});
+
 test('a saved PR whose repo was archived since leaves the list at its next refresh', async () => {
   const old = 'https://github.com/o/gone/pull/3';
   const entry = (url, repo, number) => ({ url, repo, number, branch: 'x', headSha: '', headSeenAt: 0 });
