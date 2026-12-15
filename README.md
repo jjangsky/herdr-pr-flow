@@ -150,7 +150,7 @@ PR Flow asks GitHub on a timer, so it can lag behind by the times below.
 | Open PR without an agent | 4 × `poll_seconds` (2 minutes) |
 | Workflows after a merge | 15 seconds while running |
 
-Once found, a PR stays listed after its agent exits or changes branch. A closed PR leaves the list. A merged one leaves 24 hours after the merge, once its workflows have finished.
+Once found, a PR stays listed after its agent exits or changes branch. A closed PR leaves the list, and so does a PR whose repo is archived. A merged one leaves 24 hours after the merge, once its workflows have finished.
 
 ## Settings
 
@@ -167,7 +167,7 @@ Everything else goes in the block's `props` in your layout file (`~/.config/herd
 | `poll_seconds` | `30` | How often an open PR refreshes. The minimum is 10 |
 | `ci_wait` | `"2m"` | How long a new commit waits for checks before showing `No CI` |
 | `ai_checks` | `[]` | CI jobs that are really AI review |
-| `mine` | `false` | Also list every open PR you authored, with or without an agent on it |
+| `mine` | `false` | Also list every open PR you authored, with or without an agent on it, except in archived repos |
 | `merge` | none | `"squash"`, `"merge"` or `"rebase"`: show a merge button on PRs ready to merge, using that method. Unset, nothing is ever written |
 | `lang` | system | `"en"` or `"ko"`, used until you choose in settings |
 

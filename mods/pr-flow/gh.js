@@ -7,7 +7,7 @@ const PR_FIELDS = [
   'additions', 'deletions', 'changedFiles', 'files', 'createdAt', 'mergedAt', 'closedAt', 'updatedAt', 'mergeCommit',
 ].join(',');
 
-const THREADS_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
+const THREADS_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){isArchived pullRequest(number:$number){
   reviewThreads(first:100){nodes{isResolved isOutdated path line diffSide comments(first:20){nodes{author{login} body}}}}
   commits(last:1){nodes{commit{committedDate}}}
   closingIssuesReferences(first:10){nodes{number title state stateReason url repository{nameWithOwner}}}
@@ -57,14 +57,14 @@ export function createGh(exec) {
     discover: async (repo, branch) => (await json(['pr', 'list', '-R', repo, '--head', branch, '--state', 'open', '--limit', '1', '--json', 'url']))[0]?.url ?? null,
     // A repo's open PRs and their branches, matched against its worktrees. One call per repo.
     openPrs: async (repo) => (await json(['pr', 'list', '-R', repo, '--state', 'open', '--limit', '100', '--json', 'url,headRefName'])).map((p) => ({ url: p.url, branch: p.headRefName })),
-    // Every open PR you authored, for the `mine` prop.
-    mine: async () => (await json(['search', 'prs', '--author', '@me', '--state', 'open', '--limit', '100', '--json', 'url'])).map((p) => p.url),
+    // Every open PR you authored, for the `mine` prop. Archived repos are left out: their PRs stay open but can't change.
+    mine: async () => (await json(['search', 'prs', '--author', '@me', '--state', 'open', '--archived=false', '--limit', '100', '--json', 'url'])).map((p) => p.url),
     fetchPr: (url) => json(['pr', 'view', url, '--json', PR_FIELDS]),
     fetchThreads: async (url) => {
       const p = parsePrUrl(url);
       const data = await json(['api', 'graphql', '-f', `query=${THREADS_QUERY}`, '-F', `owner=${p.owner}`, '-F', `name=${p.name}`, '-F', `number=${p.number}`]);
       const pull = data.data.repository.pullRequest;
-      return { threads: pull.reviewThreads.nodes, issues: pull.closingIssuesReferences?.nodes ?? [], headCommittedAt: pull.commits.nodes[0]?.commit.committedDate ?? null };
+      return { archived: data.data.repository.isArchived === true, threads: pull.reviewThreads.nodes, issues: pull.closingIssuesReferences?.nodes ?? [], headCommittedAt: pull.commits.nodes[0]?.commit.committedDate ?? null };
     },
     fetchRuns: async (repo, sha) => (await json(['api', `repos/${repo}/actions/runs?head_sha=${sha}&per_page=50`])).workflow_runs.map((r) => ({
       id: r.id, name: r.name ?? r.display_title ?? 'workflow', status: r.status, conclusion: r.conclusion, url: r.html_url, updatedAt: r.updated_at,

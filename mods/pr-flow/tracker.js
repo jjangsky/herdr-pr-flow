@@ -108,6 +108,8 @@ export function createTracker({ gh, remoteOf, worktreesOf = async () => [], stor
     if (!entry) return;
     try {
       const [pr, extra] = await Promise.all([gh.fetchPr(url), gh.fetchThreads(url)]);
+      // A PR in an archived repo stays open but can't change, so it leaves the list.
+      if (extra.archived) { forget(url); store.save(tracked); return; }
       if (pr.headRefOid !== entry.headSha) {
         entry.headSha = pr.headRefOid;
         // A PR first seen long after its last commit should not wait for CI to appear.
@@ -162,11 +164,15 @@ export function createTracker({ gh, remoteOf, worktreesOf = async () => [], stor
       if (!pr) continue;
       const mergedAt = pr.mergedAt ? Date.parse(pr.mergedAt) : 0;
       if (pr.state === 'CLOSED' || (pr.state === 'MERGED' && now() - mergedAt > MERGED_KEEP_MS && !flowBusy(entry.url))) {
-        delete tracked[entry.url];
-        live.delete(entry.url);
-        flows.delete(entry.url);
+        forget(entry.url);
       }
     }
+  }
+
+  function forget(url) {
+    delete tracked[url];
+    live.delete(url);
+    flows.delete(url);
   }
 
   // The agent on the PR's branch; else the one agent whose repo has it in a worktree. With two

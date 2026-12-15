@@ -31,8 +31,8 @@ Colors by state: passed `ansi2`, failed `ansi1`, changes requested `blocked`, ru
 - **Repos.** With an owner chosen whose PRs are in more than one repo, a 32 px row under it, the same chips: `All repos` and each repo by name, most PRs first. `localStorage` `repo`; choosing another owner clears it. `pr-flow.repo:<owner/name>` chooses a repo and its owner.
 - **Commands.** `pr-flow.next`, `prev`, `open`, `back`, `agent`, `github`, `refresh`, `settings`, `lang-auto`, `lang-ko`, `lang-en`.
 - **Order.** Newest update first. Merged PRs whose workflows have settled go last. The selection stays on its PR when rows move.
-- **What moves.** A timer every 5 s reads agents. PRs are looked for every 30 s for a working agent, every 2 min for an idle one, and straight away when an agent stops working. With `mine`, `gh search prs --author @me --state open` runs every 5 min and adds what it finds. Open PRs refresh every `poll_seconds`, four times slower with no agent. After a merge only Actions is polled, every 15 s, until runs have finished and 3 minutes have passed. Redraws happen only when something visible changed, plus once a minute for relative times.
-- **What leaves.** Closed PRs at once. Merged PRs 24 hours after the merge, once their workflows are finished.
+- **What moves.** A timer every 5 s reads agents. PRs are looked for every 30 s for a working agent, every 2 min for an idle one, and straight away when an agent stops working. With `mine`, `gh search prs --author @me --state open --archived=false` runs every 5 min and adds what it finds. Open PRs refresh every `poll_seconds`, four times slower with no agent. After a merge only Actions is polled, every 15 s, until runs have finished and 3 minutes have passed. Redraws happen only when something visible changed, plus once a minute for relative times.
+- **What leaves.** Closed PRs at once, and PRs in an archived repo at their next refresh. Merged PRs 24 hours after the merge, once their workflows are finished.
 
 ## Built from
 
