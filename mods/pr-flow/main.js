@@ -82,6 +82,15 @@ export default class PrFlow extends View {
   init(_props, cx) {
     const p = props() ?? {};
     this.viewer = p.screen === "viewer";
+    // screen "pane": all of PR Flow in one pane of a tab. There is room there, so a diff or a log
+    // opens in the pane itself, in place of the panel, and a back button returns to the PR.
+    this.pane = p.screen === "pane";
+    this.inline = null; // pane: what it shows in place of the panel, { kind, url, ..., at }
+    // A docked panel in the same window shows its diffs and logs in an open PR Flow pane, this
+    // kind included. What it asked for before this pane opened is old, unless that was a moment
+    // ago: asking can be what brought this pane's tab on screen.
+    const asked = shared(VIEW_KEY);
+    this.asked = asked && Date.now() - asked.at > 10000 ? asked.at : 0;
     this.system = localStorage.getItem("lang") ?? "en";
     this.useLang();
     this.handle = cx.focus_handle();
@@ -90,13 +99,13 @@ export default class PrFlow extends View {
       const system = await systemLang();
       if (system !== this.system) { this.system = system; localStorage.setItem("lang", system); cx.notify(); }
     });
-    if (this.viewer) {
+    if (this.viewer || this.pane) {
       this.loaded = null; this.file = 0;
       this.threads = []; this.head = null;
       this.composing = null; // { path, line, side }: the line being commented on
       this.sending = false; this.commentError = null;
       this.commentInput = TextareaState.new({ rows: 3, placeholder: this.t("comment_placeholder") });
-      return;
+      if (this.viewer) return;
     }
 
     this.gh = createGh(exec);
@@ -356,6 +365,7 @@ export default class PrFlow extends View {
 
   // One viewer pane at a time: a second file replaces what it shows.
   openViewer(target) {
+    if (this.pane) { this.inline = { ...target, at: Date.now() }; return; }
     setShared(VIEW_KEY, { ...target, at: Date.now() });
     const all = panes();
     const open = all.find((p) => p.mod === MOD);
@@ -573,7 +583,7 @@ export default class PrFlow extends View {
     }
     if (!log.tail) return div().px(14).child(box.child(div().child(tr("loading"))));
     return div().px(14).child(box
-      .on_click(() => this.showLog(card, log))
+      .on_click((_e, cx) => { this.showLog(card, log); cx.notify(); })
       .children(log.tail.map((l) => div().w_full().truncate().child(l || " "))));
   }
 
@@ -629,7 +639,7 @@ export default class PrFlow extends View {
         .when(filesOpen, (e) => e.child(v_flex().px(8).children(files.map((f, i) => {
           const { dir, name } = fileLine(f.path);
           return h_flex().id(`f-${i}`).w_full().h(28).flex_none().px(6).gap(6).items_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
-            .on_click(() => this.showFile(card, f.path))
+            .on_click((_e, cx) => { this.showFile(card, f.path); cx.notify(); })
             .child(h_flex().flex_1().min_w(0).child(div().min_w(0).truncate().text_color(t.dim).child(dir)).child(div().flex_none().max_w(220).truncate().child(name)))
             .child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${f.additions}`)).child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${f.deletions}`));
         }))))
@@ -678,7 +688,7 @@ export default class PrFlow extends View {
           .when(openable, (e) => e.child(icon(this.opened.has(key) ? "down" : "arrow", 11, t.dim))))
         .when(Boolean(row.note), (e) => e.child(div().w_full().truncate().text_size(11.5).text_color(t.dim).child(sanitize(row.note))))
         .when(row.run, (e) => e.child(h_flex().pt(2).gap(10)
-          .when(row.failed, (x) => x.child(link(`log-${row.id}`, tr("run_log"), () => this.openViewer({ kind: "log", repo: card.repo, runId: String(row.id), name: row.label, url: row.url, title: card.pr.title, number: card.number }))))
+          .when(row.failed, (x) => x.child(link(`log-${row.id}`, tr("run_log"), (_e, cx) => { this.openViewer({ kind: "log", repo: card.repo, runId: String(row.id), name: row.label, url: row.url, title: card.pr.title, number: card.number }); cx.notify(); })))
           .child(link(`web-${row.id}`, "GitHub", () => openExternal(row.url)))))
         .when(Boolean(sub), (e) => e.child(sub)));
   }
@@ -797,7 +807,9 @@ export default class PrFlow extends View {
   }
 
   closeViewer() {
-    const mine = panes().find((p) => p.mod === MOD);
+    if (this.pane) { if (!this.sending) { this.cancelComment(); this.inline = null; } return; }
+    // With a pane-screen copy open as well, the viewer is the one that was just clicked.
+    const all = panes().filter((p) => p.mod === MOD), mine = all.find((p) => p.focused) ?? all[0];
     if (mine) run("pane.close", { pane: mine.pane });
   }
 
@@ -852,17 +864,20 @@ export default class PrFlow extends View {
   }
 
   renderViewer(t, cx) {
-    const want = shared(VIEW_KEY);
+    const want = this.pane ? this.inline : shared(VIEW_KEY);
     if (want && want.at !== this.loaded) this.loadViewer(want, cx);
     const target = this.target;
     return v_flex().id("viewer").size_full().on_size_change((size, cx) => { this.size = size; cx.notify(); })
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
+        .when(this.pane, (e) => e.child(h_flex().id("viewer-back").h(26).pr(6).gap(2).flex_none().items_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
+          .on_click((_e, cx) => { this.closeViewer(); cx.notify(); })
+          .child(icon("back", 14, t.muted)).child(div().text_color(t.muted).child("PR"))))
         .when(Boolean(target), (e) => e
           .child(div().flex_none().font_semibold().child(`#${target.number}`))
           .child(div().min_w(0).truncate().text_color(t.muted).child(target.kind === "log" ? `${target.name} · ${target.title}` : target.title)))
         .child(div().flex_1())
         .when(target?.kind === "diff", (e) => e.child(div().flex_none().text_size(11).text_color(t.ansi2).child(`+${target.additions ?? 0}`)).child(div().flex_none().text_size(11).text_color(t.ansi1).child(`−${target.deletions ?? 0}`)))
-        .child(h_flex().id("close").size(26).flex_none().items_center().justify_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover)).on_click(() => this.closeViewer()).child(icon("cross", 13, t.muted))))
+        .when(!this.pane, (e) => e.child(h_flex().id("close").size(26).flex_none().items_center().justify_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover)).on_click(() => this.closeViewer()).child(icon("cross", 13, t.muted)))))
       .when(Boolean(target), (e) => e.child(this.viewerBody(t)));
   }
 
@@ -874,6 +889,15 @@ export default class PrFlow extends View {
     if (this.viewer) return v_flex().size_full().min_h(0).overflow_hidden().bg(t.background).text_color(t.foreground).text_size(13).child(this.renderViewer(t, cx));
     const card = this.url ? this.current() : null;
     if (this.url && !card) this.url = null; // it closed while open
+    if (this.pane) {
+      const frame = v_flex().size_full().min_h(0).overflow_hidden().bg(t.background).text_color(t.foreground).text_size(13);
+      const ask = shared(VIEW_KEY);
+      if (ask && ask.at > this.asked) { this.asked = ask.at; this.inline = ask; }
+      // The diff keeps its own keys: the panel's (backspace goes back) would fire while you type a comment.
+      if (this.inline) return frame.child(this.renderViewer(t, cx));
+      return frame.id("pr-flow").track_focus(this.handle).on_key_down((e, cx) => this.onKey(e, cx)).on_mouse_down("left", () => this.handle.focus())
+        .child(this.settingsOpen ? this.settingsScreen(t) : card && this.issueUrl ? this.issueScreen(this.issueUrl, t) : card ? this.detail(card, t) : this.list(t));
+    }
     return shell.id("pr-flow").track_focus(this.handle).on_key_down((e, cx) => this.onKey(e, cx)).on_mouse_down("left", () => this.handle.focus())
       .child(this.settingsOpen ? this.settingsScreen(t) : card && this.issueUrl ? this.issueScreen(this.issueUrl, t) : card ? this.detail(card, t) : this.list(t));
   }

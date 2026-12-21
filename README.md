@@ -26,6 +26,7 @@ PR Flow only reads, with two exceptions you start yourself: sending a comment on
 - [Reading the states](#reading-the-states)
 - [How PRs are found and refreshed](#how-prs-are-found-and-refreshed)
 - [Settings](#settings)
+- [In one tab](#in-one-tab)
 - [What it runs](#what-it-runs)
 - [Troubleshooting](#troubleshooting)
 - [Limits](#limits)
@@ -170,6 +171,19 @@ Everything else goes in the block's `props` in your layout file (`~/.config/herd
 | `mine` | `false` | Also list every open PR you authored, with or without an agent on it |
 | `merge` | none | `"squash"`, `"merge"` or `"rebase"`: show a merge button on PRs ready to merge, using that method. Unset, nothing is ever written |
 | `lang` | system | `"en"` or `"ko"`, used until you choose in settings |
+| `screen` | none | `"pane"`: all of PR Flow in one pane of a tab. See [In one tab](#in-one-tab) |
+
+## In one tab
+
+The panel sits on the right of the window and stays there as you change tabs. To have PR Flow in one tab only, open it as a pane in that tab. Add a key to `~/.config/herdr-app/keys.json`:
+
+```json
+"cmd-shift-r": { "command": "pane.split", "args": { "direction": "right", "mod": "pr-flow", "props": { "screen": "pane" } } }
+```
+
+The pane holds all of PR Flow: the list, a PR, and its diffs and logs, which open in the pane itself with a `PR` button to go back. It belongs to its tab, is saved with it, and closes like any pane. Other props go beside `screen`, such as `"mine": true`. To have it only this way, take the `pr-flow` block out of your layout file.
+
+A pane and the docked panel can run side by side. The docked panel then shows its diffs and logs in that pane.
 
 ## What it runs
 
