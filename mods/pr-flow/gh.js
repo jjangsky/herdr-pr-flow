@@ -1,5 +1,6 @@
-// Every call here only reads, with two exceptions you start yourself: `comment`, when you send a
-// comment on a diff line, and `merge`, when the `merge` prop is set and you press the button twice.
+// Every call here only reads, except the ones you start yourself: `comment` and `reply`, when you
+// send one from a diff; `resolve`, when you resolve a thread there; and `merge`, when the `merge`
+// prop is set and you press the button twice.
 // `exec` is the app's: (command, args, options) => Promise<{code, stdout, stderr}>.
 const PR_FIELDS = [
   'number', 'title', 'body', 'url', 'state', 'isDraft', 'headRefName', 'headRefOid', 'baseRefName',
@@ -8,10 +9,12 @@ const PR_FIELDS = [
 ].join(',');
 
 const THREADS_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
-  reviewThreads(first:100){nodes{isResolved isOutdated path line diffSide comments(first:20){nodes{author{login} body}}}}
+  reviewThreads(first:100){nodes{id isResolved isOutdated path line diffSide viewerCanReply viewerCanResolve comments(first:20){nodes{databaseId author{login} body}}}}
   commits(last:1){nodes{commit{committedDate}}}
   closingIssuesReferences(first:10){nodes{number title state stateReason url repository{nameWithOwner}}}
 }}}`;
+
+const RESOLVE_MUTATION = 'mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}';
 
 export const MERGE_METHODS = ['squash', 'merge', 'rebase'];
 
@@ -79,6 +82,16 @@ export function createGh(exec) {
     comment: async (url, { commitId, path, line, side, body }) => {
       const p = parsePrUrl(url);
       await run(['api', '-X', 'POST', `repos/${p.repo}/pulls/${p.number}/comments`, '-f', `body=${body}`, '-f', `commit_id=${commitId}`, '-f', `path=${path}`, '-F', `line=${line}`, '-f', `side=${side}`]);
+    },
+    // A reply in a review thread. GitHub takes it under the thread's first comment.
+    reply: async (url, commentId, body) => {
+      const p = parsePrUrl(url);
+      if (!Number.isInteger(commentId)) throw new Error('this thread cannot take a reply');
+      await run(['api', '-X', 'POST', `repos/${p.repo}/pulls/${p.number}/comments/${commentId}/replies`, '-f', `body=${body}`]);
+    },
+    // Marks a review thread resolved. -f keeps the id a string.
+    resolve: async (threadId) => {
+      await run(['api', 'graphql', '-f', `query=${RESOLVE_MUTATION}`, '-f', `id=${threadId}`]);
     },
     failedLog: async (repo, runId) => cleanRunLog(await run(['run', 'view', runId, '-R', repo, '--log-failed'])),
     // Merges exactly the commit that was shown: if something was pushed since, gh refuses.

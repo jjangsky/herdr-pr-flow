@@ -58,8 +58,20 @@ function wrap(text, width) {
   return out;
 }
 
+// What a reply or a resolve needs from the thread a comment row belongs to. Null for any other row.
+export function threadTarget(row) {
+  const thread = row?.thread;
+  if (!thread?.id) return null;
+  const first = thread.comments?.nodes?.[0];
+  return {
+    id: thread.id, commentId: first?.databaseId ?? null, who: first?.author?.login ?? '', path: thread.path, line: thread.line,
+    canReply: thread.viewerCanReply !== false && Number.isInteger(first?.databaseId), canResolve: thread.viewerCanResolve !== false,
+  };
+}
+
 // A file's rows with its open review threads under the lines they're on. Rows stay one height:
-// each comment becomes an author row and one row per line of text.
+// each comment becomes an author row and one row per line of text. Each of those rows carries its
+// thread, so a click on it can answer or resolve.
 export function withComments(lines, threads, path, width = 90) {
   const open = (threads ?? []).filter((x) => x.path === path && x.line && !x.isResolved && !x.isOutdated);
   if (!open.length) return lines;
@@ -71,8 +83,8 @@ export function withComments(lines, threads, path, width = 90) {
     for (const thread of open) {
       if (thread.line !== at.line || (thread.diffSide ?? 'RIGHT') !== at.side) continue;
       for (const c of thread.comments?.nodes ?? []) {
-        rows.push({ kind: 'comment-head', text: c.author?.login ?? '' });
-        for (const text of wrap(c.body, width)) rows.push({ kind: 'comment', text });
+        rows.push({ kind: 'comment-head', text: c.author?.login ?? '', thread });
+        for (const text of wrap(c.body, width)) rows.push({ kind: 'comment', text, thread });
       }
     }
   }

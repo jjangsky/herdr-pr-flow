@@ -90,7 +90,7 @@ export function steps(card, t, now) {
 export function openThreads(card) {
   return (card.threads ?? []).filter((x) => !x.isResolved && !x.isOutdated).map((x) => {
     const first = x.comments?.nodes?.[0];
-    return { where: x.line ? `${x.path}:${x.line}` : String(x.path ?? ''), who: first?.author?.login ?? '', body: first?.body ?? '' };
+    return { where: x.line ? `${x.path}:${x.line}` : String(x.path ?? ''), who: first?.author?.login ?? '', body: first?.body ?? '', path: x.path ?? null };
   });
 }
 

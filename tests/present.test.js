@@ -57,7 +57,7 @@ test('resolved and outdated threads are not open comments', () => {
     { isResolved: false, isOutdated: true, path: 'c.go', line: 1, comments: { nodes: [] } },
   ];
   const c = card({}, threads);
-  assert.deepEqual(openThreads(c), [{ where: 'a.go:3', who: 'x', body: 'fix' }]);
+  assert.deepEqual(openThreads(c), [{ where: 'a.go:3', who: 'x', body: 'fix', path: 'a.go' }]);
   assert.ok(labels(c).includes('1'));
 });
 
