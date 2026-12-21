@@ -7,7 +7,7 @@ import { MERGE_METHODS, createGh, parseRemote, parseWorktrees, runIdFromUrl } fr
 import { createTracker } from "./tracker.js";
 import { translator, relative, effectiveLang } from "./i18n.js";
 import { facts, steps, openThreads, logTail, flowLine, flowRows, jobSteps, issueState, issueLabel, orgsOf, byOrg, reposOf, byRepo } from "./present.js";
-import { parseDiff, commentTarget, withComments } from "./diff.js";
+import { parseDiff, filesFromApi, linesOf, commentTarget, withComments } from "./diff.js";
 import { parseDuration, sanitize } from "./text.js";
 import { REPO, due, parseRelease, offer, updatePrompt } from "./update.js";
 import { VERSION } from "./version.js";
@@ -722,15 +722,29 @@ export default class PrFlow extends View {
         if (target.kind === "log") this.lines = sanitize(await gh.failedLog(target.repo, target.runId)).split("\n");
         else {
           this.gh = gh;
-          const [diff, head] = await Promise.all([gh.fetchDiff(target.url), gh.fetchHead(target.url)]);
+          // GitHub refuses one diff for a large PR (over 300 files or 20,000 lines): then take
+          // it file by file, and parse each file when it's opened.
+          const [files, head] = await Promise.all([
+            gh.fetchDiff(target.url).then(parseDiff, async () => filesFromApi(await gh.fetchFiles(target.url))),
+            gh.fetchHead(target.url),
+          ]);
           this.head = head;
-          this.files = parseDiff(diff).map((f) => ({ ...f, lines: f.lines.map((l) => ({ ...l, text: sanitize(l.text) })) }));
+          this.files = files;
           this.file = Math.max(0, this.files.findIndex((f) => f.path === target.path));
           await this.loadThreads(target, cx);
         }
       } catch { this.viewError = true; }
       if (this.target === target) cx.notify();
     });
+  }
+
+  // The open file's rows, cleaned the first time it's shown.
+  fileLines(file) {
+    if (file && !file.clean) {
+      file.lines = linesOf(file, this.t("no_patch")).map((l) => ({ ...l, text: sanitize(l.text) }));
+      file.clean = true;
+    }
+    return file?.lines ?? [];
   }
 
   // Comments are extra: the diff still shows when they can't load.
@@ -835,7 +849,7 @@ export default class PrFlow extends View {
     if (!this.files.length) return div().p(14).text_color(t.dim).child(tr("no_diff"));
     const narrow = (this.size?.width ?? 800) < 620;
     const path = this.files[this.file]?.path;
-    const rows = withComments(this.files[this.file]?.lines ?? [], this.threads, path);
+    const rows = withComments(this.fileLines(this.files[this.file]), this.threads, path);
     return h_flex().flex_1().min_h(0).items_start()
       .child(v_flex().id("files").w(narrow ? 150 : 220).flex_none().h_full().p(6).gap(1).border_r(1).border_color(t.border).overflow_y_scrollbar().children(this.files.map((f, i) => {
         const { dir, name } = fileLine(f.path);

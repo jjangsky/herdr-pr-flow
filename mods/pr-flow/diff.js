@@ -41,6 +41,26 @@ export function parseDiff(text) {
   return files;
 }
 
+// GitHub's list of a PR's files, as the viewer's files. Their lines are parsed when a file is
+// opened (linesOf), so a PR of tens of thousands of lines costs nothing until then.
+export function filesFromApi(list) {
+  return (list ?? []).filter((f) => typeof f?.filename === 'string').map((f) => ({
+    path: f.filename, added: Number(f.additions) || 0, removed: Number(f.deletions) || 0, patch: typeof f.patch === 'string' ? f.patch : null, lines: null,
+  }));
+}
+
+// A file's rows, parsed from its patch the first time. GitHub sends no patch for a binary file
+// or a very large change: that file gets one row saying so.
+export function linesOf(file, noPatch = 'No diff for this file.') {
+  if (!file) return [];
+  if (!file.lines) {
+    file.lines = file.patch === null || file.patch === undefined
+      ? [{ kind: 'meta', text: noPatch }]
+      : parseDiff(`diff --git a/${file.path} b/${file.path}\n${file.patch}`)[0].lines;
+  }
+  return file.lines;
+}
+
 // What a review comment on this line needs: GitHub's line number and side. Null for headers.
 export function commentTarget(line) {
   if (line?.kind === 'add' || line?.kind === 'ctx') return { line: line.newNo, side: 'RIGHT' };

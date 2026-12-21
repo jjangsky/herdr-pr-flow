@@ -74,6 +74,13 @@ export function createGh(exec) {
     })),
     fetchIssue: (url) => json(['issue', 'view', url, '--json', 'number,title,state,stateReason,body,author,labels,comments,url,createdAt']),
     fetchDiff: (url) => run(['pr', 'diff', url, '--color', 'never']),
+    // The PR's files, each with its own patch: for a PR GitHub won't send as one diff (over 300
+    // files or 20,000 lines). --jq prints one object per line.
+    fetchFiles: async (url) => {
+      const p = parsePrUrl(url);
+      const out = await run(['api', `repos/${p.repo}/pulls/${p.number}/files?per_page=100`, '--paginate', '--jq', '.[] | {filename, additions, deletions, patch}']);
+      return out.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+    },
     fetchHead: async (url) => (await json(['pr', 'view', url, '--json', 'headRefOid'])).headRefOid,
     // A review comment on one line of the diff. -f keeps the text literal.
     comment: async (url, { commitId, path, line, side, body }) => {

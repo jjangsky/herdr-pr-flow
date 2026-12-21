@@ -193,6 +193,7 @@ This is what the mod does on your machine, all with your own login. It stores no
 | A PR is missing | Check that an agent is running in that repo, on the PR's branch or with it in a worktree, the PR is open, and the folder's `origin` is on GitHub |
 | A linked issue is missing | Use `Closes #5` in the PR body. A plain `#5` isn't a link |
 | No workflows after a merge | The repo has no GitHub Actions run on the merge commit. Other deploy systems aren't shown |
+| `Could not load the changes` | The PR's file list passed the app's 8 MiB limit, or `gh` failed. Open the PR on GitHub |
 | `Could not load the log` | Very large logs can pass the app's 30 second and 8 MiB limit. Open it on GitHub |
 
 ## Limits
@@ -201,6 +202,7 @@ This is what the mod does on your machine, all with your own login. It stores no
 - The refresh button updates listed PRs. It doesn't look for new ones, which arrive on the timer above.
 - Step-by-step tracking is for GitHub Actions after a merge. Before a merge you see each check's name and result. Deploys outside Actions, such as Vercel, aren't shown.
 - Comments go on one line of the diff, and each is sent right away, not as a batch. A thread shows up to 20 comments.
+- GitHub won't send one diff for a PR over 300 files or 20,000 lines. Such a PR is loaded file by file. A file GitHub sends no patch for (a binary, or a very large change) shows a note in place of its lines.
 - A flow across two PRs, such as `development` then `live`, shows as two separate PRs.
 - After a merge, a listed issue's state isn't refreshed. Opening the issue always loads it fresh.
 - Herdr must be running for the panel to refresh. The repo must be on GitHub, and the remote must be called `origin`.
