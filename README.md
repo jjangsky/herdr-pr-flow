@@ -83,7 +83,7 @@ To update, run `git pull` in your clone and copy the folder again. When a newer 
 
 <img src="docs/images/en/issue.png" width="340" alt="A linked issue open in the panel">
 
-**6. See the changes.** Click a changed file or a failed log to open it in a pane beside your terminal. Opening another file replaces what the pane shows.
+**6. See the changes.** Click a changed file or a failed log to open it in a pane beside your terminal. Opening another file replaces what the pane shows. Code in a diff is colored for Go, JavaScript and TypeScript, Python, JSON, HTML and CSS.
 
 **Leave feedback.** In a diff, click a line, write your comment and press `Send` or `cmd-enter`. It's posted to the PR as a GitHub review comment, from your account, and open comments show under their lines. To have an agent act on it, jump to the agent and ask it to read the PR's comments.
 
@@ -170,6 +170,7 @@ Everything else goes in the block's `props` in your layout file (`~/.config/herd
 | `mine` | `false` | Also list every open PR you authored, with or without an agent on it |
 | `merge` | none | `"squash"`, `"merge"` or `"rebase"`: show a merge button on PRs ready to merge, using that method. Unset, nothing is ever written |
 | `lang` | system | `"en"` or `"ko"`, used until you choose in settings |
+| `syntax` | on | `false`: show a diff's code in one color |
 
 ## What it runs
 
@@ -201,6 +202,7 @@ This is what the mod does on your machine, all with your own login. It stores no
 - The refresh button updates listed PRs. It doesn't look for new ones, which arrive on the timer above.
 - Step-by-step tracking is for GitHub Actions after a merge. Before a merge you see each check's name and result. Deploys outside Actions, such as Vercel, aren't shown.
 - Comments go on one line of the diff, and each is sent right away, not as a batch. A thread shows up to 20 comments.
+- Code is colored one line at a time, from the file's extension. Inside a comment or a string that runs over several lines, the lines after the first are colored as code.
 - A flow across two PRs, such as `development` then `live`, shows as two separate PRs.
 - After a merge, a listed issue's state isn't refreshed. Opening the issue always loads it fresh.
 - Herdr must be running for the panel to refresh. The repo must be on GitHub, and the remote must be called `origin`.

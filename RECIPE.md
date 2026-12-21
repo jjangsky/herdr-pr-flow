@@ -17,7 +17,7 @@ The panel is 340px wide, drawn with `theme()` colors on `background`, with a 1px
 - **PR detail.** Header: `List` back button, `GitHub` link. Title at 15px semibold, `owner/repo #n`, `head → base`. An agent row on `raised`, 38px, with `Go`. Then the sections `Progress` (a vertical timeline with 20px marks joined by a 1px `border` line), failed log (the last 8 lines in the terminal font), linked issues, open comments, changed files with `+n −n`, and the description as markdown. `No linked issues` stands in when there are none.
 - **Issue.** Header: `PR #n` back button, `GitHub`. Title, state dot and label, number, author, age, label chips, body as markdown, the last 20 comments on `raised`.
 - **Settings.** Header: `List` back button, `Settings`. A `Language` section: follow system, 한국어, English, with a check on the chosen one. A `Version` section: `v0.5.0 · up to date`, or the newer release's title, the update prompt in a mono box, `Copy prompt` (primary), `Release page`, `Later` (hides it until a newer tag) and its notes as markdown; then a `Check for new versions` row with a check. One `gh api repos/<repo>/releases/latest` a day at most, saved in localStorage; `version.js` holds this copy's version and `npm version` rewrites it.
-- **Viewer pane.** Opened beside a terminal for a diff or a full log. For a diff, a 220px file list (150px below 620px wide) and numbered lines 20px tall, tinted with `ansi2`/`ansi1` at `18` alpha.
+- **Viewer pane.** Opened beside a terminal for a diff or a full log. For a diff, a 220px file list (150px below 620px wide) and numbered lines 20px tall, tinted with `ansi2`/`ansi1` at `18` alpha. Code is colored with the theme's other terminal colors: comments `dim`, strings `ansi3`, numbers and constants `ansi5`, keywords and HTML tags `ansi6`, built-in types `ansi14`, and calls, JSON keys, CSS properties and HTML attributes `ansi12`. Red and green stay with the diff.
 - **Empty.** A merge icon, `No pull requests yet`, and one line of help, centered.
 
 Colors by state: passed `ansi2`, failed `ansi1`, changes requested `blocked`, running `working`, merged `ansi5`, not started `dim`.
@@ -36,7 +36,7 @@ Colors by state: passed `ansi2`, failed `ansi1`, changes requested `blocked`, ru
 
 ## Built from
 
-Files in `mods/pr-flow/`: `main.js` (the only file that imports `gpui-kit`, `gpui-base`, `herdr`), `tracker.js` (the loop, with everything injected), `status.js` and `present.js` (state to words), `flow.js` (Actions runs), `gh.js`, `diff.js`, `text.js`, `i18n.js`, and its SVG icons. `mod.json` is `{ "place": "right", "size": 340 }`.
+Files in `mods/pr-flow/`: `main.js` (the only file that imports `gpui-kit`, `gpui-base`, `herdr`), `tracker.js` (the loop, with everything injected), `status.js` and `present.js` (state to words), `flow.js` (Actions runs), `gh.js`, `diff.js`, `highlight.js` (code colors), `text.js`, `i18n.js`, and its SVG icons. `mod.json` is `{ "place": "right", "size": 340 }`.
 
 A layout block: `{ "type": "block", "content": { "mod": "pr-flow", "props": { "poll_seconds": 30, "ci_wait": "2m", "ai_checks": [], "mine": false, "lang": "en" } } }`. All props are optional. The viewer is the same mod with `props: { "screen": "viewer" }`, reading its target from `shared("pr-flow.view")`. The chosen language is `shared("pr-flow.lang")`. The PR list is `localStorage`.
 
@@ -49,6 +49,7 @@ Programs: `gh` (`pr list`, `pr view`, `pr diff`, `issue view`, `run view`, `auth
 - The merge button (`merge`: `"squash"`, `"merge"` or `"rebase"`; anything else, no button) shows under the branch line only when the PR is open, not a draft, `mergeable` is `MERGEABLE` and the state is `ready`. 32 px, radius 8, `raised`; armed, `ansi2` with `background` text for 4 s. It runs `gh pr merge <url> --<method> --match-head-commit <headRefOid shown>`, then refreshes the PR; an error shows under it in `ansi1`. Never `--admin`, never `--delete-branch`.
 
 - Changed files fold from their section header; more than 10 start folded. In the diff, the list's `on_item_click` opens a composer under the diff (a 3-row textarea, `Send`, `Cancel`; `cmd-enter`, `esc`). It runs `gh api -X POST repos/<repo>/pulls/<n>/comments` with `-f` for text, then reloads the threads. Open threads render as extra 20 px rows under their line, so the list keeps one row height. On failure the text stays and the error shows.
+- A mod draws text in one color per element, so a colored line is a row of pieces: `highlight.js` splits one line with one regular expression per language (named groups, picked by file extension), and the row draws each piece as its own `div` with `flex_none` and `whitespace_nowrap`. It reads one line at a time, since the lines around a hunk aren't there, so it doesn't follow a comment or a string over several lines; a quote that doesn't close on its line stays plain, being an apostrophe far more often. The pieces are kept on the row, so a line is split once, and only rows in view are split: on QuickJS a 1,776-line file takes 8 ms for all of it. A line over 2,000 characters stays plain. Props `{ "syntax": false }` turns it off.
 - Shipped layouts don't take new panels: a mod with `place: "right"` docks only into a personal layout, so `layout.clone` first.
 - A virtual list's rows can't register `on_click`, and `herdr-app check` doesn't catch it, since it doesn't run deferred rows. The list is a plain scrolling column.
 - An app started from the Finder has no `LANG`. Fall back to `defaults read -g AppleLocale`.
@@ -72,4 +73,5 @@ Programs: `gh` (`pr list`, `pr view`, `pr diff`, `issue view`, `run view`, `auth
 - Merging the PR shows `Merged → main`, then the running workflow and its step, updating as it runs, and finally `2 runs after merge finished`.
 - A failing workflow turns red on the card, and `Show log` opens its log in a pane.
 - Choosing English in settings changes the text in the panel and the viewer, and it survives a restart.
+- The diff of a `.go`, `.ts`, `.py`, `.json`, `.html` or `.css` file shows keywords, strings and comments in different colors, with the indentation unchanged, and `syntax: false` shows it in one color.
 - No command it runs writes to GitHub.
