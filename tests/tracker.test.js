@@ -241,3 +241,68 @@ test('parseWorktrees lists checked-out branches once, skipping detached ones', (
   assert.deepEqual(parseWorktrees(text), ['main', 'feat/x']);
   assert.deepEqual(parseWorktrees(''), []);
 });
+
+test('prFor finds the PR of a folder\'s branch with no agent on it, and tracks it', async () => {
+  const { tracker, calls } = setup();
+  const url = await tracker.prFor({ cwd: '/w', branch: 'feat' });
+  assert.equal(url, URL);
+  assert.equal(calls.discover, 1);
+  assert.equal(tracker.cards()[0].pr.headRefName, 'feat');
+  assert.equal(await tracker.prFor({ cwd: '/w', branch: 'feat' }), URL);
+  assert.equal(calls.discover, 1, 'a tracked PR needs no new ask');
+});
+
+test('prFor is null without a branch, a repo or a PR, and asks again only after a while', async () => {
+  const { tracker, calls, advance } = setup();
+  assert.equal(await tracker.prFor({ cwd: '/w', branch: null }), null);
+  assert.equal(await tracker.prFor({ cwd: null, branch: 'feat' }), null);
+  assert.equal(await tracker.prFor({ cwd: '/w', branch: 'main' }), null);
+  assert.equal(await tracker.prFor({ cwd: '/w', branch: 'main' }), null);
+  assert.equal(calls.discover, 1);
+  advance(30_000);
+  assert.equal(await tracker.prFor({ cwd: '/w', branch: 'main' }), null);
+  assert.equal(calls.discover, 2);
+  assert.equal(tracker.cards().length, 0);
+});
+
+test('prFor tries again after GitHub fails', async () => {
+  let fail = true, asks = 0;
+  const tracker = createTracker({
+    gh: {
+      discover: async () => { asks += 1; if (fail) throw new Error('down'); return URL; },
+      fetchPr: async (url) => ({ url, title: '', body: '', state: 'OPEN', headRefOid: 'a', headRefName: 'feat', statusCheckRollup: [] }),
+      fetchThreads: async () => ({ threads: [] }),
+    },
+    settings: { pollMs: 30_000, ciWaitMs: 120_000, aiChecks: [] }, remoteOf: async () => 'o/r', store: { load: () => ({}), save: () => {} },
+  });
+  assert.equal(await tracker.prFor({ cwd: '/w', branch: 'feat' }), null);
+  fail = false;
+  assert.equal(await tracker.prFor({ cwd: '/w', branch: 'feat' }), URL);
+  assert.equal(asks, 2);
+});
+
+test('prFor reuses the PR an agent already found', async () => {
+  const { tracker, calls } = setup({ onBranch: { 'o/r:feat': URL, 'x/y:feat': 'https://github.com/x/y/pull/1' } });
+  await tracker.tick([agent()]);
+  assert.equal(calls.discover, 1);
+  assert.equal(await tracker.prFor({ cwd: '/w', branch: 'feat' }), URL);
+  assert.equal(calls.discover, 1);
+});
+
+test('prFor shows a merged PR of the branch when no open one exists', async () => {
+  let open = URL, clock = Date.parse('2026-01-01T01:00:00Z'), asks = 0;
+  const tracker = createTracker({
+    gh: {
+      discover: async () => { asks += 1; return open; },
+      fetchPr: async (url) => ({ url, title: '', body: '', state: 'MERGED', mergedAt: '2026-01-01T00:00:00Z', headRefOid: 'a', headRefName: 'feat', statusCheckRollup: [] }),
+      fetchThreads: async () => ({ threads: [] }),
+    },
+    settings: { pollMs: 30_000, ciWaitMs: 120_000, aiChecks: [] }, remoteOf: async () => 'o/r', store: { load: () => ({}), save: () => {} },
+    now: () => clock,
+  });
+  assert.equal(await tracker.prFor({ cwd: '/w', branch: 'feat' }), URL);
+  open = null;
+  clock += 30_000;
+  assert.equal(await tracker.prFor({ cwd: '/w', branch: 'feat' }), URL);
+  assert.equal(asks, 2);
+});
